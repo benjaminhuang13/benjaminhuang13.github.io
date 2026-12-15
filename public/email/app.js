@@ -169,14 +169,32 @@
   }
 
   // ------------------------------------------------------------------ gate
+  var DEFAULT_BG = "linear-gradient(135deg, #dfe8f1 0%, #f3f5f8 55%, #e4eaf1 100%)", fx = null;
+  function bgValue(nb) { return nb.background ? 'url("' + nb.background + '")' : DEFAULT_BG; }
+  function commitFx() {
+    if (!fx) return; cancelAnimationFrame(fx.raf); fx.el.remove();
+    var bg = $("#gatebg"); if (bg) { bg.style.backgroundImage = bgValue(fx.brand); } fx = null;
+  }
+  // New set's background grows out from the centre with a soft, gradient edge.
+  function revealTo(nb) {
+    commitFx();
+    var bg = $("#gatebg"); if (!bg) return;
+    var el = document.createElement("div"); el.className = "gfx"; el.style.backgroundImage = bgValue(nb);
+    bg.insertBefore(el, bg.firstChild);
+    fx = { el: el, brand: nb };
+    var t0 = performance.now(), mine = fx;
+    (function step(t) {
+      var p = Math.min(1, (t - t0) / 850), e = 1 - Math.pow(1 - p, 3);
+      el.style.setProperty("--r", e * 140 + "%");
+      if (p < 1) mine.raf = requestAnimationFrame(step); else if (fx === mine) commitFx();
+    })(t0);
+  }
   function renderGate() {
     var b = getBrand(), info = gate.email ? D.parseEmail(gate.email, b.school) : null;
     document.title = "Sign in to your account"; applyTheme();
     var sl = setsList(), picker = "";
     if (sl.length > 1) {
-      picker = '<div class="setpick" role="radiogroup" aria-label="Theme">';
-      sl.forEach(function (x, i) { picker += '<button type="button" role="radio" aria-checked="' + (i === activeSet()) + '" class="stab' + (i === activeSet() ? " on" : "") + '" data-a="pickset" data-i="' + i + '">' + esc(x.name || "Set " + (i + 1)) + "</button>"; });
-      picker += "</div>";
+      picker = '<input type="range" class="setslider" id="setslider" min="0" max="' + (sl.length - 1) + '" step="any" value="' + activeSet() + '" aria-label="Theme">';
     }
     var inner;
     if (gate.step === 1) {
@@ -195,7 +213,7 @@
       (b.banner ? '<img class="gbanner" id="gban" alt="' + esc(info ? info.school : "") + '">' : "") + inner +
       '<div class="gfoot"><a href="#" data-nop>Terms of use</a><a href="#" data-nop>Privacy &amp; cookies</a><a href="#" data-nop>…</a></div></main>' +
       "</div>";
-    if (b.background) $("#gatebg").style.backgroundImage = 'url("' + b.background + '")';
+    $("#gatebg").style.backgroundImage = bgValue(b);
     if (b.banner) $("#gban").src = b.banner;
     var f = $("#gform");
     if (f) {
@@ -206,6 +224,23 @@
         gate.email = v; goFS(); startSession(true);
       });
       $("#gem").addEventListener("input", function () { this.classList.remove("bad"); $("#gerr").textContent = ""; });
+      var sld = $("#setslider");
+      if (sld) {
+        var shown = activeSet(), snapRaf, last = Math.max(1, setsList().length - 1);
+        var fill = function () { sld.style.setProperty("--f", +sld.value / last); }; fill();
+        sld.addEventListener("input", function () {
+          cancelAnimationFrame(snapRaf); fill();
+          var i = Math.round(+this.value);
+          if (i === shown) return;
+          shown = i; store.set(SETKEY, i); applyTheme(); revealTo(getBrand());
+          var im = $("#gban"), nb = getBrand();
+          if (im && nb.banner) { im.style.opacity = 0; setTimeout(function () { im.src = getBrand().banner; im.style.opacity = 1; }, 160); }
+        });
+        sld.addEventListener("change", function () { // smooth snap to the nearest stop on release
+          var from = +sld.value, to = Math.round(from), t0 = performance.now();
+          (function step(t) { var p = Math.min(1, (t - t0) / 220), e = 1 - Math.pow(1 - p, 3); sld.value = from + (to - from) * e; fill(); if (p < 1) snapRaf = requestAnimationFrame(step); })(t0);
+        });
+      }
       if (!mobile()) $("#gem").focus();
     }
   }
@@ -401,7 +436,6 @@
       case "profile": toggleMenu(); break;
       case "signout": signOut(); break;
       case "reset": store.del(key(S.mb)); S.menu = false; enterMailbox(S.email); toast("Mailbox reset"); break;
-      case "pickset": var em = $("#gem"); if (em) gate.email = em.value; store.set(SETKEY, +t.dataset.i); renderGate(); break;
       case "nyi": toast(DEMO); break;
       case "gback": gate.step = 1; renderGate(); break;
       case "gno": startSession(false); break;
