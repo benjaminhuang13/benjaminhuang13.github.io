@@ -47,6 +47,7 @@
     close: '<path d="M5 5l10 10M15 5L5 15"/>',
     chev: '<path d="M6 8l4 4 4-4"/>',
     key: '<circle cx="6.5" cy="13.5" r="3"/><path d="M8.7 11.3L16 4M13 7l2 2M11 9l1.5 1.5"/>',
+    chevr: '<path d="M7.5 3.5L14 10l-6.5 6.5"/>',
     alert: '<path d="M10 3l8 14H2z"/><path d="M10 8v4M10 14.3v.2"/>',
   };
   function ic(n, s) { s = s || 20; return '<svg class="ic" width="' + s + '" height="' + s + '" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[n] + "</svg>"; }
@@ -194,7 +195,7 @@
     document.title = "Sign in to your account"; applyTheme();
     var sl = setsList(), picker = "";
     if (sl.length > 1) {
-      picker = '<input type="range" class="setslider" id="setslider" min="0" max="' + (sl.length - 1) + '" step="any" value="' + activeSet() + '" aria-label="Theme">';
+      picker = '<button type="button" class="setnext" id="setnext" aria-label="Switch theme">' + ic("chevr", 28) + "</button>";
     }
     var inner;
     if (gate.step === 1) {
@@ -224,22 +225,28 @@
         gate.email = v; goFS(); startSession(true);
       });
       $("#gem").addEventListener("input", function () { this.classList.remove("bad"); $("#gerr").textContent = ""; });
-      var sld = $("#setslider");
-      if (sld) {
-        var shown = activeSet(), snapRaf, last = Math.max(1, setsList().length - 1);
-        var fill = function () { sld.style.setProperty("--f", +sld.value / last); }; fill();
-        sld.addEventListener("input", function () {
-          cancelAnimationFrame(snapRaf); fill();
-          var i = Math.round(+this.value);
-          if (i === shown) return;
+      var nxt = $("#setnext");
+      if (nxt) {
+        var shown = activeSet(), count = setsList().length;
+        var goTo = function (i) { // switch theme (shared by the arrow + swipe); wraps back to the first set
+          i = (i + count) % count; if (i === shown) return;
           shown = i; store.set(SETKEY, i); applyTheme(); revealTo(getBrand());
           var im = $("#gban"), nb = getBrand();
           if (im && nb.banner) { im.style.opacity = 0; setTimeout(function () { im.src = getBrand().banner; im.style.opacity = 1; }, 160); }
+        };
+        nxt.addEventListener("click", function () { goTo(shown + 1); });
+        // swipe left/right anywhere on the sign-in screen also changes theme
+        var sx, sy, swiping = false, gbg = $("#gatebg");
+        gbg.addEventListener("pointerdown", function (ev) {
+          swiping = !ev.target.closest("input, button, a, label"); sx = ev.clientX; sy = ev.clientY;
         });
-        sld.addEventListener("change", function () { // smooth snap to the nearest stop on release
-          var from = +sld.value, to = Math.round(from), t0 = performance.now();
-          (function step(t) { var p = Math.min(1, (t - t0) / 220), e = 1 - Math.pow(1 - p, 3); sld.value = from + (to - from) * e; fill(); if (p < 1) snapRaf = requestAnimationFrame(step); })(t0);
+        gbg.addEventListener("pointerup", function (ev) {
+          if (!swiping) return; swiping = false;
+          var dx = ev.clientX - sx, dy = ev.clientY - sy;
+          if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+          goTo(shown + (dx < 0 ? 1 : -1));
         });
+        gbg.addEventListener("pointercancel", function () { swiping = false; });
       }
       if (!mobile()) $("#gem").focus();
     }
