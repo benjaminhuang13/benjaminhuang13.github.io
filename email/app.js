@@ -102,8 +102,8 @@
     if (!S.mb) return;
     var over = {}, user = [], have = {};
     S.mb.emails.forEach(function (e) { if (e.user) user.push(e); else { have[e.id] = 1; over[e.id] = { folder: e.folder, read: e.read, flag: e.flag }; } });
-    var all = D.generateMailbox(S.mb.email, getBrand().school, Date.now()).emails;
-    store.set(key(S.mb), { v: 3, over: over, user: user, deleted: all.filter(function (e) { return !have[e.id]; }).map(function (e) { return e.id; }) });
+    var all = D.generateMailbox(S.mb.email, getBrand().school, Date.now(), S.mb.seed).emails;
+    store.set(key(S.mb), { v: 4, seed: S.mb.seed, over: over, user: user, deleted: all.filter(function (e) { return !have[e.id]; }).map(function (e) { return e.id; }) });
   }
   function get(id) { for (var i = 0; i < S.mb.emails.length; i++) if (S.mb.emails[i].id === id) return S.mb.emails[i]; return null; }
 
@@ -254,6 +254,7 @@
 
   function startSession(stay) {
     var email = gate.email;
+    store.del("mm.mb." + email.toLowerCase() + "|" + (getBrand().school || "")); // new sign-in => new random mailbox
     (stay ? localStorage : sessionStorage).setItem(SESSION, email);
     root.innerHTML = '<div class="splash"><div class="word">Outlook</div><div class="bar"><i></i></div></div>';
     document.title = "Outlook";
@@ -269,14 +270,18 @@
     var b = getBrand(), k = "mm.mb." + email.toLowerCase() + "|" + (b.school || "");
     // Seeded mail is regenerated on every load (so every date is relative to today);
     // only the user's own changes are stored and re-applied on top.
-    var mb = D.generateMailbox(email, b.school, Date.now()), st = store.get(k);
-    if (st && st.v === 3) {
+    // Each fresh sign-in gets a new random seed (=> a different random set of emails);
+    // reloading the page keeps the same seed so the mailbox stays put.
+    var st = store.get(k), seed = st && st.v === 4 ? st.seed : Math.floor(Math.random() * 2147483647);
+    var mb = D.generateMailbox(email, b.school, Date.now(), seed);
+    if (st && st.v === 4) {
       var ids = {}; mb.emails.forEach(function (e) { ids[e.id] = e; });
       Object.keys(st.over).forEach(function (id) { if (ids[id]) Object.assign(ids[id], st.over[id]); });
       var gone = {}; st.deleted.forEach(function (id) { gone[id] = 1; });
       mb.emails = mb.emails.filter(function (e) { return !gone[e.id]; }).concat(st.user);
     }
     S = { email: email, mb: mb, folder: "inbox", sel: null, cur: null, q: "", tab: "focused", view: "list", drawer: false, menu: false, searching: false, undo: null };
+    save(); // persist the seed right away so a reload keeps this same mailbox
     buildApp();
   }
 
