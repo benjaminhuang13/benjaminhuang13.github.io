@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git checkout *)",
+      "Bash(git reset *)",
+      "Bash(git push *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(npm audit *)",
+      "Bash(npx react-scripts *)",
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(npm install *)"
+    ]
+  }
+}
